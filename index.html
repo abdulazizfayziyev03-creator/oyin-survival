@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Zombi Omon Qolish: Bo'rilar, Stalbalar & Yomg'ir-Qor</title>
+    <link rel="stylesheet" href="main.css">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <!-- WebRTC PeerJS for direct player-to-player multiplayer -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+    <div id="game-container">
+        <!-- Asosiy O'yin Maydoni -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD / UI Qatlami -->
+        <div id="hud">
+            <!-- Yuqori qism: Holat va Tugmalar -->
+            <div class="top-row">
+                <div class="top-bar">
+                    <div class="day-badge">
+                        <span class="label">KUN</span>
+                        <span id="day-number">1</span>
+                    </div>
+
+                    <div class="cycle-container">
+                        <div class="cycle-info">
+                            <span id="cycle-status" class="status-day">KUNDUZ (30+ Uylarni qidiring!)</span>
+                            <span id="cycle-timer">60s</span>
+                        </div>
+                        <div class="cycle-bar-bg">
+                            <div id="cycle-progress"></div>
+                        </div>
+                    </div>
+
+                    <!-- Muqaddas O'chmas Olov -->
+                    <div class="base-fuel-container">
+                        <div class="fuel-header">
+                            <span class="fuel-icon">🔥</span>
+                            <span class="fuel-title">MUQADDAS OLOV</span>
+                            <span id="fuel-percent" class="vip-glow">∞ CHEKSIZ</span>
+                        </div>
+                        <div class="fuel-bar-bg">
+                            <div id="fuel-progress" style="width: 100%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Ob-havo ko'rsatkichi -->
+                    <div class="weather-badge" title="Yomg'ir va qor ob-havosi">
+                        <span class="weather-icon">🌧️❄️</span>
+                        <span class="weather-text">YOMG'IR & QOR</span>
+                    </div>
+                </div>
+
+                <!-- Yuqori boshqaruv: Bot va Multiplayer tugmalari -->
+                <div class="top-actions">
+                    <button id="btn-add-bot" class="action-btn bot-btn" title="Bot do'st qo'shish (Klaviatura: B)">
+                        <span class="btn-icon">🤖</span>
+                        <span class="btn-text">Bot Qo'shish (<span id="bot-count">0</span>)</span>
+                    </button>
+                    <button id="btn-multiplayer" class="action-btn mp-btn" title="Do'stlarni taklif qilish">
+                        <span class="btn-icon">🌐</span>
+                        <span class="btn-text" id="mp-status-text">Do'stlar Bilan</span>
+                    </button>
+                </div>
+
+                <!-- Yuqori O'ng: Mini-Xarita -->
+                <div class="minimap-container">
+                    <div class="minimap-title">RADAR (30+ UY & BO'RILAR)</div>
+                    <canvas id="minimapCanvas" width="160" height="160"></canvas>
+                    <div class="minimap-legend">
+                        <span><i class="dot player-dot"></i> Siz</span>
+                        <span><i class="dot bot-dot"></i> Bot</span>
+                        <span><i class="dot base-dot"></i> Olov</span>
+                        <span><i class="dot house-dot"></i> Uy</span>
+                        <span><i class="dot zombie-dot"></i> Zombi</span>
+                        <span><i class="dot wolf-dot"></i> Bo'ri</span>
+                        <span><i class="dot lamp-dot"></i> Stalba</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Xavfsizlik Holati Indikatori -->
+            <div id="safezone-indicator" class="safe">
+                <span id="safezone-icon">🛡️</span>
+                <span id="safezone-text">OLOV HIMOYASIDASIZ (Zombilar va bo'rilar kira olmaydi!)</span>
+            </div>
+
+            <!-- Markaziy Xabar va Ogohlantirishlar -->
+            <div id="banner-notification" class="hidden">
+                <h1 id="banner-title">TUN TUShDI!</h1>
+                <p id="banner-subtitle">KO'CHA STALBALARI YOQILDI!</p>
+            </div>
+
+            <!-- Interaktiv harakat ko'rsatkichi ([E] bosing) -->
+            <div id="interaction-prompt" class="hidden">
+                <span class="key-hint">[E]</span>
+                <span id="interaction-text">Sandiqni ochish</span>
+            </div>
+
+            <!-- Pastki Qism: O'yinchi holati va Qurollar -->
+            <div class="bottom-bar">
+                <!-- Salomatlik va Yugurish -->
+                <div class="player-stats">
+                    <div class="stat-row">
+                        <span class="stat-icon">❤️</span>
+                        <div class="bar-bg hp-bg">
+                            <div id="hp-bar"></div>
+                        </div>
+                        <span id="hp-text">150 / 150</span>
+                    </div>
+                    <div class="stat-row">
+                        <span class="stat-icon">⚡</span>
+                        <div class="bar-bg stamina-bg">
+                            <div id="stamina-bar"></div>
+                        </div>
+                        <span id="stamina-text">100%</span>
+                    </div>
+                </div>
+
+                <!-- VIP Cheksiz Qurollar Paneli -->
+                <div class="weapons-panel">
+                    <div class="weapon-slot active" id="slot-0" data-slot="0">
+                        <div class="slot-key">1</div>
+                        <div class="weapon-name">🔪 PICHOQ</div>
+                        <div class="weapon-ammo">VIP YAQIN</div>
+                    </div>
+                    <div class="weapon-slot" id="slot-1" data-slot="1">
+                        <div class="slot-key">2</div>
+                        <div class="weapon-name">🪓 BOLTA</div>
+                        <div class="weapon-ammo">VIP OG'IR</div>
+                    </div>
+                    <div class="weapon-slot" id="slot-2" data-slot="2">
+                        <div class="slot-key">3</div>
+                        <div class="weapon-name">🔫 PISTOLET</div>
+                        <div class="weapon-ammo">VIP ∞ O'Q</div>
+                    </div>
+                    <div class="weapon-slot" id="slot-3" data-slot="3">
+                        <div class="slot-key">4</div>
+                        <div class="weapon-name">💥 SHOTGUN</div>
+                        <div class="weapon-ammo">VIP ∞ O'Q</div>
+                    </div>
+                    <div class="weapon-slot" id="slot-4" data-slot="4">
+                        <div class="slot-key">5</div>
+                        <div class="weapon-name">⚡ AK-47</div>
+                        <div class="weapon-ammo">VIP ∞ O'Q</div>
+                    </div>
+                    <div class="weapon-slot" id="slot-5" data-slot="5">
+                        <div class="slot-key">6</div>
+                        <div class="weapon-name">🔥 MINIGUN</div>
+                        <div class="weapon-ammo">VIP ∞ O'Q</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Qalqib chiquvchi bildirishnomalar -->
+            <div id="toast-container"></div>
+        </div>
+
+        <!-- MOBIL BOSHQARUV ELEMENTLARI (Sensorli ekranlar uchun) -->
+        <div id="mobile-controls">
+            <!-- Chapdagi Harakat Joystigi -->
+            <div id="joystick-zone-left">
+                <div id="joystick-base-move">
+                    <div id="joystick-stick-move"></div>
+                </div>
+            </div>
+
+            <!-- O'ngdagi Hujum / O't Ochish Tugmasi -->
+            <div id="mobile-attack-zone">
+                <button id="btn-mobile-attack" class="mobile-action-btn">
+                    <span>⚔️/🔥</span>
+                    <small>HUJUM</small>
+                </button>
+            </div>
+
+            <!-- Mobil Qurol almashtirish qatori -->
+            <div id="mobile-weapon-bar">
+                <button class="mob-wep-btn active" data-wep="0">🔪</button>
+                <button class="mob-wep-btn" data-wep="1">🪓</button>
+                <button class="mob-wep-btn" data-wep="2">🔫</button>
+                <button class="mob-wep-btn" data-wep="3">💥</button>
+                <button class="mob-wep-btn" data-wep="4">⚡</button>
+                <button class="mob-wep-btn" data-wep="5">🔥</button>
+            </div>
+        </div>
+
+        <!-- Boshlash / Qo'llanma Oynasi -->
+        <div id="start-modal" class="modal-overlay">
+            <div class="modal-content">
+                <h1 class="game-title">ZOMBI QIYOMATI: BO'RILAR & STALBALAR</h1>
+                <p class="game-desc">
+                    Xaritadagi <strong>har bir uyda qonxo'r bo'rilar</strong> joylashgan! Ular uydan 
+                    <strong>chiqa olmaydi</strong>, ammo kirganlarni tishlaydi. Ko'chalarda ham erkin bo'rilar kezadi. 
+                    Kech tushganda ko'chalardagi <strong>barcha stalba chiroqlari yoqiladi</strong> va hududni yoritadi. 
+                    Doimiy <strong>yomg'ir va qor yog'ishi</strong> o'yinga haqiqiy atmosfera beradi!
+                </p>
+
+                <div class="controls-guide">
+                    <div class="ctrl-col">
+                        <h3>KOMPYUTER (PC)</h3>
+                        <p><span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span> - Yurish</p>
+                        <p><span class="key">SHIFT</span> - Yugurish</p>
+                        <p><span class="key">Sichqoncha</span> - Hujum / O't ochish</p>
+                        <p><span class="key">1</span>-<span class="key">6</span> - Qurollar (Pichoq, Bolta, Avtomat va h.k.)</p>
+                        <p><span class="key">B</span> - Bot do'st chaqirish</p>
+                        <p><span class="key">E</span> - Sandiq ochish</p>
+                    </div>
+                    <div class="ctrl-col">
+                        <h3>TELEFON (MOBIL)</h3>
+                        <p><span class="key">Chap Joystik</span> - Harakatlanish</p>
+                        <p><span class="key">O'ng Hujum</span> - O't ochish va urish</p>
+                        <p><span class="key">Qurol tugmalari</span> - Pastki qatordan tanlash</p>
+                        <p><span class="key">Yuqori Bot</span> - Do'st botlarni qo'shish</p>
+                    </div>
+                </div>
+
+                <div class="features-summary">
+                    <span class="feat-badge">🐺 Uylarda va Ko'chada Bo'rilar</span>
+                    <span class="feat-badge">💡 Tungi Stalba Chiroqlari</span>
+                    <span class="feat-badge">🌧️❄️ Yomg'ir & Qor</span>
+                    <span class="feat-badge">🔥 O'chmas Olov Himoyasi</span>
+                    <span class="feat-badge">♾️ Cheksiz VIP O'q</span>
+                    <span class="feat-badge">🔪 Pichoq & 🪓 Bolta</span>
+                    <span class="feat-badge">🤖 Yordamchi Botlar</span>
+                </div>
+
+                <button id="btn-start" class="glow-button">O'YINNI BOSHLASH</button>
+            </div>
+        </div>
+
+        <!-- Multiplayer / Do'stlar bilan o'ynash Modali -->
+        <div id="multiplayer-modal" class="modal-overlay hidden">
+            <div class="modal-content mp-modal-box">
+                <h2 class="mp-title">🌐 DO'STLAR BILAN O'YNASH (MULTIPLAYER)</h2>
+                <p class="mp-desc">Internet yoki bir xil Wi-Fi orqali do'stingiz bilan birga zombilar va bo'rilarga qarshi kurashing!</p>
+
+                <div class="mp-section">
+                    <h3>1. XONA OCHISH (HOST BO'LISH)</h3>
+                    <p>Siz xona oching va kodni do'stingizga yuboring:</p>
+                    <div class="code-box">
+                        <span id="my-peer-id" class="peer-code">Yuklanmoqda...</span>
+                        <button id="btn-copy-code" class="small-btn">Nusxa olish</button>
+                    </div>
+                </div>
+
+                <div class="mp-section">
+                    <h3>2. DO'STINGIZ XONASIGA QO'SHILISH</h3>
+                    <p>Do'stingiz bergan xona kodini kiriting:</p>
+                    <div class="join-box">
+                        <input type="text" id="join-peer-id" placeholder="Do'stingiz kodini yozing...">
+                        <button id="btn-join-room" class="glow-button small-glow">Ulanish</button>
+                    </div>
+                </div>
+
+                <div id="mp-connection-status" class="status-msg">Ulanish kutilmoqda...</div>
+
+                <button id="btn-close-mp" class="close-modal-btn">Yopish / O'yinga qaytish</button>
+            </div>
+        </div>
+
+        <!-- O'yin Tugadi (Game Over) Oynasi -->
+        <div id="game-over-modal" class="modal-overlay hidden">
+            <div class="modal-content game-over-box">
+                <h1 class="danger-title">SIZ HALOK BO'LDINGIZ!</h1>
+                <p class="subtitle">Zombilar yoki bo'rilar sizni qurshovga oldi...</p>
+
+                <div class="stats-summary">
+                    <div class="stat-box">
+                        <span class="stat-num" id="stat-days">1</span>
+                        <span class="stat-label">Omon qolingan kunlar</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-num" id="stat-kills">0</span>
+                        <span class="stat-label">O'ldirilgan dushmanlar</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-num" id="stat-chests">0</span>
+                        <span class="stat-label">Ochilgan sandiqlar</span>
+                    </div>
+                </div>
+
+                <button id="btn-restart" class="glow-button restart-btn">QAYTA O'YNASH</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="main.js"></script>
+</body>
+</html>
